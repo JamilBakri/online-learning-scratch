@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Scratch Platform - Jamil Bakri</title>
+
+<style>
+body { margin:0; font-family:Arial; background:#0f0f0f; color:white; }
+nav { background:#000; padding:15px; text-align:center; }
+nav a { color:white; margin:15px; text-decoration:none; }
+nav a:hover { color:#00ffcc; }
+section { padding:40px; text-align:center; }
+.card { background:#1a1a1a; margin:20px auto; padding:20px; border-radius:15px; max-width:900px; }
+input, button { padding:10px; margin:5px; }
+button { background:#00ffcc; border:none; cursor:pointer; }
+.entry { background:#222; margin:5px; padding:10px; border-radius:8px; }
+</style>
+</head>
+
+<body>
+
+<nav>
+<a href="#home">Home</a>
+<a href="#profile">Profile</a>
+<a href="#missions">Missions</a>
+<a href="#leaderboard">Leaderboard</a>
+<a href="#admin">Admin</a>
+</nav>
+
+<section id="home">
+<h1>🎮 Scratch Learning Platform</h1>
+<p>Learn, play, and become a Scratch Master!</p>
+</section>
+
+<section id="profile">
+<div class="card">
+<h2>👤 Profile</h2>
+<p>Name: Jamil Bakri</p>
+<p>Age: 10</p>
+<p>Instructor of Scratch</p>
+<p>Phone: +357 94020504</p>
+</div>
+</section>
+
+<section>
+<div class="card">
+<h2>🎮 Game</h2>
+<iframe src="https://scratch.mit.edu/projects/PROJECT_ID/embed" width="800" height="500"></iframe>
+</div>
+</section>
+
+<section class="card">
+<h2>👤 Enter Name</h2>
+<input id="username" placeholder="Your name">
+<button onclick="saveUser()">Start</button>
+</section>
+
+<section id="missions">
+<div class="card">
+<h2>📅 Missions</h2>
+
+<ul id="missionList" style="text-align:left;">
+<li><input type="checkbox" onclick="updateProgress()"> Day 1</li>
+<li><input type="checkbox" onclick="updateProgress()"> Day 2</li>
+<li><input type="checkbox" onclick="updateProgress()"> Day 3</li>
+<li><input type="checkbox" onclick="updateProgress()"> Day 4</li>
+<li><input type="checkbox" onclick="updateProgress()"> Day 5</li>
+</ul>
+
+<div style="background:#333;">
+<div id="bar" style="height:20px; width:0%; background:#00ffcc;"></div>
+</div>
+
+<p id="progressText">0%</p>
+<p id="badge">Beginner</p>
+
+<button onclick="generateCertificate()">🎓 Certificate</button>
+
+</div>
+</section>
+
+<section class="card">
+<h2>📤 Submit Project</h2>
+<input id="projectLink" placeholder="Scratch link">
+<button onclick="gradeProject()">Grade</button>
+<p id="gradeResult"></p>
+</section>
+
+<section id="leaderboard">
+<div class="card">
+<h2>🏆 Leaderboard</h2>
+<input id="score" placeholder="Score">
+<button onclick="addScore()">Submit</button>
+<div id="scores"></div>
+</div>
+</section>
+
+<section id="admin">
+<div class="card">
+<h2>🛠️ Admin Panel</h2>
+<input type="password" id="adminPass" placeholder="Password">
+<button onclick="adminLogin()">Login</button>
+
+<div id="adminPanel" style="display:none;"></div>
+</div>
+</section>
+
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"></script>
+
+<script>
+
+const firebaseConfig = YOUR_CONFIG_HERE;
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+let currentUser = localStorage.getItem("user");
+let startTime = Date.now();
+
+function saveUser() {
+    let name = document.getElementById("username").value;
+    localStorage.setItem("user", name);
+    currentUser = name;
+    alert("Welcome " + name);
+}
+
+// PROGRESS
+async function updateProgress() {
+    let cbs = document.querySelectorAll("#missionList input");
+    let done = 0;
+    let progress = [];
+
+    cbs.forEach((cb,i)=>{
+        if(cb.checked) done++;
+        progress[i]=cb.checked;
+    });
+
+    let percent = Math.round(done/cbs.length*100);
+    document.getElementById("bar").style.width = percent+"%";
+    document.getElementById("progressText").innerText = percent+"%";
+
+    let badge="Beginner";
+    if(percent>=50) badge="Pro";
+    if(percent==100) badge="Master";
+
+    document.getElementById("badge").innerText=badge;
+
+    await db.collection("students").doc(currentUser).set({
+        name:currentUser, percent, badge
+    });
+}
+
+// LOAD
+async function loadProgress() {
+    if(!currentUser) return;
+    let doc = await db.collection("students").doc(currentUser).get();
+    if(doc.exists){
+        let data=doc.data();
+        document.getElementById("badge").innerText=data.badge;
+    }
+}
+loadProgress();
+
+// CERTIFICATE
+function generateCertificate(){
+    if(document.getElementById("progressText").innerText!="100%"){
+        alert("Finish all missions!");
+        return;
+    }
+    let win=window.open();
+    win.document.write("<h1>Certificate</h1><h2>"+currentUser+"</h2>");
+}
+
+// GRADING
+function gradeProject(){
+    let link=document.getElementById("projectLink").value;
+    let score=Math.floor(Math.random()*100);
+    let grade="Beginner";
+    if(score>50) grade="Pro";
+    if(score>80) grade="Master";
+    document.getElementById("gradeResult").innerText=score+" - "+grade;
+
+    db.collection("projects").add({user:currentUser,score,grade});
+}
+
+// LEADERBOARD + BAN
+async function addScore(){
+    let score=Number(document.getElementById("score").value);
+
+    let ban=await db.collection("banned").doc(currentUser).get();
+    if(ban.exists){ alert("Banned!"); return;}
+
+    db.collection("scores").add({name:currentUser,score});
+}
+
+db.collection("scores").orderBy("score","desc").onSnapshot(s=>{
+    let div=document.getElementById("scores"); div.innerHTML="";
+    s.forEach(doc=>{
+        let d=doc.data();
+        div.innerHTML+=`<div class="entry">${d.name}-${d.score}</div>`;
+    });
+});
+
+// ADMIN
+function adminLogin(){
+    let p=document.getElementById("adminPass").value;
+    if(p==="admin123"){
+        let panel=document.getElementById("adminPanel");
+        panel.style.display="block";
+
+        db.collection("scores").onSnapshot(s=>{
+            panel.innerHTML="";
+            s.forEach(doc=>{
+                let d=doc.data();
+                panel.innerHTML+=`
+                <div class="entry">
+                ${d.name}-${d.score}
+                <button onclick="banUser('${d.name}')">Ban</button>
+                </div>`;
+            });
+        });
+    }
+}
+
+function banUser(name){
+    db.collection("banned").doc(name).set({banned:true});
+}
+
+</script>
+
+</body>
+</html>
